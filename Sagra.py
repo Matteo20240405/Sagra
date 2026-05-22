@@ -1,56 +1,49 @@
 import streamlit as st
-import json
+from fpdf import FPDF
 
-# --- CONFIGURAZIONE ---
-PASSWORD_ADMIN = "valledeire"
-
-# Inizializzazione stato
+# --- SETUP INIZIALE ---
 if 'menu' not in st.session_state:
     st.session_state.menu = {"Lumache in umido": 12.0, "Lumache fritte": 10.0}
-if 'admin' not in st.session_state:
-    st.session_state.admin = False
 
+# --- FUNZIONE PDF ---
+def genera_pdf(nome, ordine):
+    pdf = FPDF()
+    pdf.add_page()
+    pdf.set_font("Arial", 'B', 16)
+    pdf.cell(200, 10, txt="Ricevuta Prenotazione - Sagra della Lumaca", ln=True, align='C')
+    pdf.set_font("Arial", size=12)
+    pdf.ln(10)
+    pdf.cell(200, 10, txt=f"Cliente: {nome}", ln=True)
+    pdf.cell(200, 10, txt="Dettaglio Ordine:", ln=True)
+    for piatto, quantita in ordine.items():
+        if quantita > 0:
+            pdf.cell(200, 10, txt=f"- {piatto}: {quantita}", ln=True)
+    return pdf.output(dest='S').encode('latin-1')
+
+# --- INTERFACCIA ---
 st.title("🐌 Sagra della Lumaca")
-st.subheader("S.M.S. Fratellanza Segnese | 22-24 Maggio 2026")
 
-# --- LOGIN ADMIN ---
+# Area Admin
 with st.sidebar:
-    if not st.session_state.admin:
-        pwd = st.text_input("Password Admin", type="password")
-        if st.button("Login"):
-            if pwd == PASSWORD_ADMIN:
-                st.session_state.admin = True
-                st.rerun()
-    else:
-        st.success("Admin Loggato")
-        if st.button("Logout"):
-            st.session_state.admin = False
+    st.header("🔑 Area Admin")
+    pwd = st.text_input("Password", type="password")
+    if pwd == "valledeire":
+        nuovo_p = st.text_input("Nuovo Piatto")
+        prezzo_p = st.number_input("Prezzo")
+        if st.button("Aggiorna Menù"):
+            st.session_state.menu[nuovo_p] = prezzo_p
             st.rerun()
 
-# --- AREA ADMIN (Modifica Menù) ---
-if st.session_state.admin:
-    st.divider()
-    st.header("⚙️ Area Admin - Modifica Menù")
-    nuovo_piatto = st.text_input("Nome Piatto")
-    prezzo_piatto = st.number_input("Prezzo (€)", min_value=0.0)
-    if st.button("Aggiungi/Aggiorna Piatto"):
-        st.session_state.menu[nuovo_piatto] = prezzo_piatto
-        st.rerun()
-
-# --- AREA UTENTE (Prenotazione) ---
-st.divider()
-st.header("🍽️ Prenota il tuo tavolo")
-scelte = {}
+# Prenotazione
+st.header("Ordina i tuoi piatti")
+ordine = {}
 for piatto, prezzo in st.session_state.menu.items():
-    scelte[piatto] = st.number_input(f"{piatto} (€{prezzo:.2f})", min_value=0, step=1)
+    ordine[piatto] = st.number_input(f"{piatto} (€{prezzo})", 0, 10)
 
-nome = st.text_input("Nome e Cognome")
-pagamento = st.selectbox("Metodo di Pagamento", ["PayPal", "Bonifico Istantaneo"])
-file_ricevuta = st.file_uploader("Allega ricevuta di pagamento (PDF/JPG)", type=['pdf', 'jpg', 'png'])
-
-if st.button("Invia Prenotazione"):
-    if nome and file_ricevuta:
-        st.balloons()
-        st.success(f"Grazie {nome}! Prenotazione inviata con successo.")
+nome = st.text_input("Nome Cliente")
+if st.button("Conferma e Scarica Ricevuta"):
+    if nome:
+        pdf_bytes = genera_pdf(nome, ordine)
+        st.download_button("Scarica PDF Prenotazione", pdf_bytes, "ricevuta.pdf")
     else:
-        st.error("Per favore, inserisci il nome e allega la ricevuta.")
+        st.error("Inserisci il nome!")
